@@ -1066,9 +1066,42 @@ if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipb
 try { var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); var ok = document.execCommand('copy'); document.body.removeChild(ta); cb(!!ok); } catch (e) { cb(false); }
 }
 function projRow(p) {
+var k = p.pkg;
 return '<button class="row" onclick="editProject(' + esc(JSON.stringify(p.id)) + ')"><span class="main"><span class="t-head blk">' + esc(p.name) + '</span>' +
 '<span class="t-foot sec blk">' + esc(p.type) + ' · ' + date(p.date) + ' · ' + (p.paid ? 'שולם' : 'לא שולם') + (p.expenses ? ' · הוצאות <span class="num">' + money(p.expenses) + '</span>' : '') + (p.costOwner === 'עורך' ? epTag(p) : '') + '</span></span>' +
-(p.price === null ? '<span class="t-body sec">—</span>' : '<span class="t-body num">' + money(p.price) + '</span>') + CHEV + '</button>';
+(p.price === null ? '<span class="t-body sec">—</span>' : '<span class="t-body num">' + money(p.price) + '</span>') + CHEV + '</button>' +
+(k ? '<div class="row pkg-v"><div class="main"><div class="t-sub"><bdi dir="ltr">#' + k.from + '–#' + k.to + '</bdi> · ' + k.done + ' מתוך ' + k.count + ' בוצעו</div>' +
+(k.videos.length ? '<div class="t-foot sec">' + k.videos.map(function (v) { return '#' + esc(v.num) + (v.done ? ' ✓' : ' ' + esc(v.status || '—')); }).join(' · ') + '</div>' : '') + '</div></div>' : '');
+}
+function packageForm(c) {
+var P = S.lists.packages.filter(function (x) { return x.active; });
+openForm('הוספת חבילה — ' + c.name, [
+{ k: 'packageId', label: 'חבילה', type: 'select', options: P.map(function (x) { return { v: x.id, t: x.name + ' · ' + x.count + ' סרטונים' }; }), value: P[0].id },
+{ k: 'from', label: 'מסרטון #', type: 'number', value: c.nextNum },
+{ k: 'date', label: 'תאריך מכירה', type: 'date', value: today() },
+{ k: 'price', label: 'מחיר (₪)', type: 'number', value: P[0].price }
+], function (v) {
+runAct({ title: 'חבילה ללקוח', fn: 'actionAddClientPackage', args: function (cf) { return [getToken(), Object.assign({ client: c.name }, v), cf]; } });
+}, '<p class="note t-foot">המחיר נכנס לחוב מתאריך המכירה. סרטוני הטווח — לא בחוב לפי סרטון; לעורכים — כרגיל.</p>', { onOpen: function (fs) {
+$(fs[0]._id).onchange = function () { $(fs[3]._id).value = P.filter(function (x) { return x.id === this.value; }, this)[0].price; };
+} });
+}
+function packagesSheet() {
+var L = S.lists.packages;
+openModal(sheetHtml('חבילות', grp('', L.map(function (x, i) {
+return '<button class="row" data-pk="' + i + '"><span class="main"><span class="t-body blk">' + esc(x.name) + (x.active ? '' : ' <span class="tag">מושבתת</span>') + '</span><span class="t-foot sec blk">' + x.count + ' סרטונים</span></span><span class="t-body num">' + money(x.price) + '</span>' + CHEV + '</button>';
+}).join('') || emptyRow('אין חבילות')) + '<div class="actions"><button class="btn btn-tint full t-head" id="b-newpk">חבילה חדשה</button></div>', '', 'סגור'));
+$('b-newpk').onclick = function () { packageEdit(null); };
+Array.prototype.forEach.call(document.querySelectorAll('[data-pk]'), function (b) { b.onclick = function () { packageEdit(L[b.getAttribute('data-pk')]); }; });
+}
+function packageEdit(x) {
+var f = [{ k: 'name', label: 'שם', type: 'text', value: x ? x.name : '', placeholder: 'חבילת 10 סרטונים' },
+{ k: 'count', label: 'כמות סרטונים', type: 'number', value: x ? x.count : '' }, { k: 'price', label: 'מחיר (₪)', type: 'number', value: x ? x.price : '' }];
+if (x) f.push({ k: 'active', label: 'פעילה', type: 'check', value: x.active });
+openForm(x ? 'עריכת חבילה' : 'חבילה חדשה', f, function (v) {
+runAct(x ? { title: 'עדכון חבילה', fn: 'actionUpdatePackage', args: function (cf) { return [getToken(), x.id, v, cf]; } }
+: { title: 'חבילה חדשה', fn: 'actionAddPackage', args: function (cf) { return [getToken(), v, cf]; } });
+}, x ? '<p class="note t-foot">חבילות שכבר נמכרו לא משתנות.</p>' : '');
 }
 var HIST = [['pay', 'תשלומים'], ['exp', 'הוצאות'], ['pnl', 'רווח חודשי']];
 S.hist = 'pay';
@@ -1107,6 +1140,7 @@ function clientMenu(btn) {
 var c = S.client; if (!c || c.name !== S.arg) return;
 var items = [{ t: 'פרויקט חדש', icon: 'plus', fn: function () { projectForm(null, c.name); } }, { t: 'הוצאה חדשה', icon: 'doc', fn: function () { expenseForm(c.name); } },
 { t: 'הגדרות ומחירים', icon: 'sliders', fn: function () { clientSettingsForm(c); } }];
+if (S.lists && S.lists.packagesReady && S.lists.packages.some(function (x) { return x.active; })) items.splice(1, 0, { t: 'הוספת חבילה', icon: 'plus', fn: function () { packageForm(c); } });
 if (c.contentUrl) items.push({ t: 'טבלת התוכן', icon: 'doc', fn: function () { window.open(c.contentUrl, '_blank', 'noopener'); } });
 openMenu(btn, items);
 }
@@ -2218,7 +2252,8 @@ setMain(
 grp('חשבון', '<div class="row"><span class="av t-head" aria-hidden="true">' + esc(String(u.email || '?').charAt(0).toUpperCase()) + '</span>' +
 '<div class="main"><div class="t-body em">' + esc(u.email) + '</div><div class="t-foot sec">' + (u.role === 'admin' ? 'מנהל' : 'עורך') + '</div></div></div>') +
 grp('כספים', '<button class="row" id="b-expenses" onclick="go(\'expenses\')"><span class="main t-body">הוצאות</span><span class="t-foot sec">מנויים וחד-פעמי</span>' + CHEV + '</button>' +
-'<button class="row" id="b-partners" onclick="go(\'partners\')"><span class="main t-body">שותפים</span><span class="t-foot sec">מי מעביר למי</span>' + CHEV + '</button>') +
+'<button class="row" id="b-partners" onclick="go(\'partners\')"><span class="main t-body">שותפים</span><span class="t-foot sec">מי מעביר למי</span>' + CHEV + '</button>' +
+(S.lists && S.lists.packagesReady ? '<button class="row" id="b-pkgs" onclick="packagesSheet()"><span class="main t-body">חבילות</span><span class="t-foot sec">קטלוג</span>' + CHEV + '</button>' : '')) +
 grp('תצוגה', themeRow() + basisRow(), 'מסך הבית: "נכנס" = כסף שהתקבל ושולם בתקופה · "צפוי עד סוף החודש" = נכנס + מה שעדיין פתוח עכשיו.') +
 grp('תחזוקה',
 iconRow(ic('refresh'), 'רענן נתונים', '', { id: 'b-refdata' }) +
