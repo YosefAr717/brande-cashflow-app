@@ -1071,7 +1071,8 @@ return '<button class="row" onclick="editProject(' + esc(JSON.stringify(p.id)) +
 '<span class="t-foot sec blk">' + esc(p.type) + ' · ' + date(p.date) + ' · ' + (p.paid ? 'שולם' : 'לא שולם') + (p.expenses ? ' · הוצאות <span class="num">' + money(p.expenses) + '</span>' : '') + (p.costOwner === 'עורך' ? epTag(p) : '') + '</span></span>' +
 (p.price === null ? '<span class="t-body sec">—</span>' : '<span class="t-body num">' + money(p.price) + '</span>') + CHEV + '</button>' +
 (k ? '<div class="row pkg-v"><div class="main"><div class="t-sub"><bdi dir="ltr">#' + k.from + '–#' + k.to + '</bdi> · ' + k.done + ' מתוך ' + k.count + ' בוצעו</div>' +
-(k.videos.length ? '<div class="t-foot sec">' + k.videos.map(function (v) { return '#' + esc(v.num) + (v.done ? ' ✓' : ' ' + esc(v.status || '—')); }).join(' · ') + '</div>' : '') + '</div></div>' : '');
+(k.videos.length ? '<div class="t-foot sec">' + k.videos.map(function (v) { return '#' + esc(v.num) + (v.done ? ' ✓' : ' ' + esc(v.status || '—')); }).join(' · ') + '</div>' : '') +
+'<div class="t-foot sec ep">' + k.videos.filter(function (v) { return v.done; }).map(function (v) { return '<span class="blk">#' + esc(v.num) + epTag(v, 1) + '</span>'; }).join('') + '</div></div></div>' : '');
 }
 function packageForm(c) {
 var P = S.lists.packages.filter(function (x) { return x.active; });
