@@ -930,7 +930,7 @@ sect('פתוח ('+openCount+')',typeTiles(o.videos.map(function(v){return{kind:'
 return'<div class="row"><div class="main"><div class="t-body">#'+esc(v.num)+'</div><div class="t-foot sec">'+esc(v.type||'בלי סוג')+(v.date?' · '+esc(v.date):'')+epTag(v,1)+'</div></div>'+
 (v.price===null?wg(1)+'<span class="t-body sec">—</span>':'<span class="t-body num">'+money(v.price)+'</span>')+'</div>';
 }).concat(o.projects.map(function(p){var q=c.projects.filter(function(x){return x.id===p.id;})[0];
-return'<div class="row"><div class="main"><div class="t-body">פרויקט: '+esc(p.name)+'</div>'+(q&&q.costOwner==='עורך'?'<div class="t-foot sec ep">'+epTag(q,1,1)+'</div>':'')+'</div>'+(p.price===null?wg(1)+'<span class="t-body sec">—</span>':'<span class="t-body num">'+money(p.price)+'</span>')+'</div>';}),
+return'<div class="row"><div class="main"><div class="t-body">פרויקט: '+esc(p.name)+'</div>'+pkgLeft(p)+(q&&q.costOwner==='עורך'?'<div class="t-foot sec ep">'+epTag(q,1,1)+'</div>':'')+'</div>'+(p.price===null?wg(1)+'<span class="t-body sec">—</span>':'<span class="t-body num">'+money(p.price)+'</span>')+'</div>';}),
 o.retainers.map(function(x){return'<div class="row"><div class="main t-body">ריטיינר '+monthName(x.month,true)+'</div><span class="t-body num">'+money(x.amount)+'</span></div>';})).join(''),openCount>0)+
 grp('פרויקטים ('+c.projects.length+')',c.projects.length?c.projects.map(projRow).join(''):
 emptyRow('אין פרויקטים')+'<button class="row t-body lnk" id="b-newproj" onclick="projectForm(null,'+esc(JSON.stringify(c.name))+')">פרויקט חדש</button>')+
@@ -979,13 +979,19 @@ Array.prototype.forEach.call(document.querySelectorAll('#sheet [data-req]'),func
 }
 function requestForm(c){
 var vids=(c.open&&c.open.videos||[]).length;
+var inReq={},o=c.open||{videos:[],projects:[],retainers:[]};
+(c.expected.requests||[]).forEach(function(q){(q.items||q.prefill||[]).forEach(function(id){inReq[id]=1;});});
+var fp=o.projects.filter(function(p){return!inReq['p:'+p.id];});
+var pk=fp.length===1&&fp[0].pkg&&fp[0].price&& !o.videos.some(function(v){return!inReq['v:'+v.key];})&& !o.retainers.some(function(x){return!inReq['r:'+x.key];})?fp[0]:null;
 var go1=function(info){
 var X=c.expected.open,fields=whoField('אמור לקבל',X?X.receivedBy:undefined);
 if(c.expected.adjustReady)fields=fields.concat([{k:'adjust',label:'התאמה (₪, למשל −550)',type:'number',value:''},{k:'reason',label:'הסבר (חובה כשיש התאמה)',value:''}]);
 fields=fields.concat(lineFields(info));
+if(pk)fields.unshift({k:'amount',label:'סכום לבקשה (₪) — אפשר פחות מהנשאר',type:'number',value:pk.price});
 openForm('בקשת תשלום — '+c.name,fields,function(v){
 if(String(v.adjust||'').trim()&&Number(v.adjust)!==0&& !String(v.reason||'').trim())return formErr('התאמה בלי הסבר — להוסיף הסבר');
 var params={client:c.name,receivedBy:v.who||undefined,adjust:v.adjust||undefined,reason:v.reason||undefined};
+if(pk)params.amount=v.amount;
 if(info){
 params.label=v.label;params.manualDivider= !info.allowed|| !!v.manualDivider;
 if(!info.lastDivider){if(v.labelCol==='')return formErr('לבחור עמודה לתווית');params.labelCol=v.labelCol;}
@@ -1056,10 +1062,13 @@ function copyText(text,cb){
 if(navigator.clipboard&&navigator.clipboard.writeText)return navigator.clipboard.writeText(text).then(function(){cb(true);},function(){cb(false);});
 try{var ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();var ok=document.execCommand('copy');document.body.removeChild(ta);cb(!!ok);}catch(e){cb(false);}
 }
+function pkgLeft(p){
+return p.pkg&&p.pkg.paid?'<div class="t-foot sec">נשאר · שולם <span class="num">'+money(p.pkg.paid)+'</span> מתוך <span class="num">'+money(p.pkg.full)+'</span></div>':'';
+}
 function projRow(p){
 var k=p.pkg;
 return'<button class="row" onclick="editProject('+esc(JSON.stringify(p.id))+')"><span class="main"><span class="t-head blk">'+esc(p.name)+'</span>'+
-'<span class="t-foot sec blk">'+esc(p.type)+' · '+date(p.date)+' · '+(p.paid?'שולם':'לא שולם')+(p.expenses?' · הוצאות <span class="num">'+money(p.expenses)+'</span>':'')+(p.costOwner==='עורך'?epTag(p):'')+'</span></span>'+
+'<span class="t-foot sec blk">'+esc(p.type)+' · '+date(p.date)+' · '+(p.paid?'שולם':p.part?'שולם <span class="num">'+money(p.part.paid)+'</span> מתוך <span class="num">'+money(p.price)+'</span> · נשאר <span class="num">'+money(p.part.left)+'</span>':'לא שולם')+(p.expenses?' · הוצאות <span class="num">'+money(p.expenses)+'</span>':'')+(p.costOwner==='עורך'?epTag(p):'')+'</span></span>'+
 (p.price===null?'<span class="t-body sec">—</span>':'<span class="t-body num">'+money(p.price)+'</span>')+CHEV+'</button>'+
 (k?'<div class="row pkg-v"><div class="main"><div class="t-sub"><bdi dir="ltr">#'+k.from+'–#'+k.to+'</bdi> · '+k.done+' מתוך '+k.count+' בוצעו</div>'+
 (k.videos.length?'<div class="t-foot sec">'+k.videos.map(function(v){return'#'+esc(v.num)+(v.done?' ✓':' '+esc(v.status||'—'));}).join(' · ')+'</div>':'')+
@@ -1379,7 +1388,7 @@ call('getClientContentInfo',[getToken(),c.name],function(r){
 if(!r.ok)return openModal(sheetHtml('לקוח שילם',linesHtml([r.message],'e'),'','סגור'));
 var info=r.info,o=c.open,R=(c.expected&&c.expected.requests)||[],q0=R[0]||null;
 var items=o.retainers.map(function(x){return{id:'r:'+x.key,kind:'r',t:'ריטיינר '+monthName(x.month,true),price:x.amount};})
-.concat(o.projects.map(function(p){return{id:'p:'+p.id,kind:'p',t:'פרויקט: '+p.name,price:p.price};}))
+.concat(o.projects.map(function(p){return{id:'p:'+p.id,kind:'p',t:'פרויקט: '+p.name+(p.pkg&&p.pkg.paid?' (נשאר)':''),price:p.price};}))
 .concat(o.videos.map(function(v){return{id:'v:'+v.key,kind:'v',type:v.type,t:'#'+v.num+(v.date?' · '+v.date:''),price:v.price};}));
 var sumOf=function(on){return Math.round(items.reduce(function(a,it){return a+(on(it)&&it.price?it.price:0);},0)*100)/100;};
 var idsOf=function(q){return q?q.items||q.prefill||[]:null;},ids0=idsOf(q0);
