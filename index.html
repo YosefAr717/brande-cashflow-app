@@ -1087,6 +1087,50 @@ runAct({title:'חבילה ללקוח',fn:'actionAddClientPackage',args:function(
 $(fs[0]._id).onchange=function(){$(fs[3]._id).value=P.filter(function(x){return x.id===this.value;},this)[0].price;};
 }});
 }
+function apiKeysSheet(){
+openModal(sheetHtml('מפתחות API','<div class="center t-sub"><span class="spin" aria-hidden="true"></span>טוען…</div>','','סגור'));
+var seq=S.modalSeq,err=function(m){if(S.modalSeq===seq)openModal(sheetHtml('מפתחות API',linesHtml([m],'e'),'','סגור'));};
+call('getApiKeys',[getToken()],function(r){
+if(S.modalSeq!==seq)return;
+if(!r.ok)return err(r.message);
+var L=r.keys;
+openModal(sheetHtml('מפתחות API',grp('',L.map(function(k,i){
+return'<div class="row"><div class="main"><div class="t-body">'+esc(k.name)+'</div><div class="t-foot sec">נוצר '+date(k.created)+' · '+
+(k.last?'שימוש אחרון '+date(k.last.slice(0,10))+' '+esc(k.last.slice(11)):'עוד לא בשימוש')+' · היום: '+k.today+'</div></div>'+
+'<button type="button" class="btn-plain t-body danger" data-ak="'+i+'">ביטול</button></div>';
+}).join('')||emptyRow('אין מפתחות'),'קריאה בלבד: רואה כמו המנהל שיצר אותו. אין דרכו שום כתיבה. עד 120 קריאות בשעה.')+
+'<div class="actions"><button type="button" class="btn btn-tint full t-head" id="b-newak">מפתח חדש</button></div>','','סגור'));
+$('b-newak').onclick=apiKeyNew;
+Array.prototype.forEach.call(document.querySelectorAll('[data-ak]'),function(b){b.onclick=function(){apiKeyRevoke(L[b.getAttribute('data-ak')]);};});
+},err);
+}
+function apiKeyNew(){
+openForm('מפתח חדש',[{k:'name',label:'שם',type:'text',value:'',placeholder:'Claude'}],function(v){
+if(!String(v.name||'').trim())return formErr('חסר שם');
+var b=$('b-next');b.disabled=true;
+call('createApiKey',[getToken(),v.name],function(r){
+if(!r.ok){b.disabled=false;return formErr(r.message);}
+openModal(sheetHtml('המפתח החדש','<p class="note t-foot">"'+esc(r.item.name)+'": זו הפעם היחידה שהמפתח מוצג. להעתיק ולשמור במקום בטוח — אחר כך אי אפשר לראות אותו שוב.</p>'+
+grp('','<div class="pad"><code class="ltr t-sub" id="ak-key" style="word-break:break-all;user-select:all">'+esc(r.key)+'</code></div>')+
+'<div class="actions"><button type="button" class="btn btn-fill full t-head" id="b-copyak">העתק</button></div>',
+'<button type="button" class="btn btn-tint full t-head" id="b-akdone">סיום</button>',false));
+$('b-copyak').onclick=function(){copyText(r.key,function(ok){toast(ok?'הועתק':'ההעתקה נכשלה — לבחור ולהעתיק ידנית');});};
+$('b-akdone').onclick=apiKeysSheet;
+},function(m){b.disabled=false;formErr(m);});
+},'<p class="note t-foot">המפתח נותן קריאה של נתוני מנהל, כמו שאתה רואה אותם. אין דרכו שום כתיבה.</p>',{next:'יצירה'});
+}
+function apiKeyRevoke(k){
+openModal(sheetHtml('ביטול מפתח','<p class="t-body">לבטל את "'+esc(k.name)+'"?</p><p class="note t-foot">המפתח יפסיק לעבוד מיד. אין שחזור — אפשר רק ליצור מפתח חדש.</p>',
+'<button type="button" class="btn btn-fill btn-danger full t-head" id="b-revak">ביטול המפתח</button>','','<button type="button" class="btn-plain t-body" id="b-akback">חזרה</button>'));
+$('b-akback').onclick=apiKeysSheet;
+$('b-revak').onclick=function(){
+var b=$('b-revak');b.disabled=true;b.textContent='מבטל…';
+call('revokeApiKey',[getToken(),k.id],function(r){
+if(!r.ok){b.disabled=false;b.textContent='ביטול המפתח';return toastErr(r.message);}
+toast(r.warning||'המפתח בוטל');apiKeysSheet();
+},function(m){b.disabled=false;b.textContent='ביטול המפתח';toastErr(m);});
+};
+}
 function packagesSheet(){
 var L=S.lists.packages;
 openModal(sheetHtml('חבילות',grp('',L.map(function(x,i){
@@ -2255,6 +2299,7 @@ grp('חשבון','<div class="row"><span class="av t-head" aria-hidden="true">'+
 grp('כספים','<button class="row" id="b-expenses" onclick="go(\'expenses\')"><span class="main t-body">הוצאות</span><span class="t-foot sec">מנויים וחד-פעמי</span>'+CHEV+'</button>'+
 '<button class="row" id="b-partners" onclick="go(\'partners\')"><span class="main t-body">שותפים</span><span class="t-foot sec">מי מעביר למי</span>'+CHEV+'</button>'+
 (S.lists&&S.lists.packagesReady?'<button class="row" id="b-pkgs" onclick="packagesSheet()"><span class="main t-body">חבילות</span><span class="t-foot sec">קטלוג</span>'+CHEV+'</button>':''))+
+(u.role==='admin'?grp('גישה חיצונית','<button class="row" id="b-apikeys" onclick="apiKeysSheet()"><span class="main t-body">מפתחות API</span><span class="t-foot sec">קריאה בלבד</span>'+CHEV+'</button>'):'')+
 grp('תצוגה',themeRow()+basisRow(),'מסך הבית: "נכנס" = כסף שהתקבל ושולם בתקופה · "צפוי עד סוף החודש" = נכנס + מה שעדיין פתוח עכשיו.')+
 grp('תחזוקה',
 iconRow(ic('refresh'),'רענן נתונים','',{id:'b-refdata'})+
