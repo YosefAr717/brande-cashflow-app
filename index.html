@@ -608,6 +608,10 @@ onSubmit(fv.values,fv.files);
 };
 }
 function formErr(m){$('form-msg')&&($('form-msg').innerHTML=linesHtml([m],'e'));}
+function modalGuard(){
+var seq=S.modalSeq,hid=$('modal').classList.contains('hidden');
+return function(){return S.modalSeq!==seq||$('modal').classList.contains('hidden')!==hid;};
+}
 function readFile(file,cb){
 if(file.size>10*1024*1024)return formErr('הקובץ גדול מ-10MB');
 var r=new FileReader();
@@ -618,9 +622,11 @@ r.readAsDataURL(file);
 function uploadThen(kind,owner,file,cb){
 if(!file)return cb('');
 $('b-next').disabled=true;$('b-next').textContent='מעלה קובץ…';
+var gone=modalGuard();
 readFile(file,function(f){
-call('uploadFile',[getToken(),kind,owner,f],function(r){cb(r.url);},
-function(m){$('b-next').disabled=false;$('b-next').textContent='המשך';formErr(m);});
+if(gone())return;
+call('uploadFile',[getToken(),kind,owner,f],function(r){if(gone())toast('הטופס נסגר באמצע ההעלאה. שום דבר לא נרשם.',{stay:1});else cb(r.url);},
+function(m){if(gone())return;$('b-next').disabled=false;$('b-next').textContent='המשך';formErr(m);});
 });
 }
 Array.prototype.forEach.call(document.querySelectorAll('nav button'),function(b){b.onclick=function(){go(b.getAttribute('data-v'));};});
@@ -1002,7 +1008,7 @@ Array.prototype.forEach.call(document.querySelectorAll('[data-ept]'),function(b)
 $('b-paid').onclick=function(){clientPaidForm(c);};
 $('b-request').onclick=function(){requestForm(c);};
 if($('b-cancel-req'))$('b-cancel-req').onclick=function(){cancelRequest(c);};
-if(S.afterClient===c.name){S.afterClient=null;clientSettingsForm(c);}
+if(S.afterClient===c.name){S.afterClient=null;if(!inUse())clientSettingsForm(c);}
 },function(m){if(seq===S.navSeq)setMain('<div class="msg e">'+esc(m)+'</div>');});
 }
 function xpClient(X){
@@ -1062,11 +1068,17 @@ runAct({title:'בקשת תשלום',fn:'actionRequestPayment',args:function(cf){
 ' מידע בלבד: לא נספר כתקבול.</p>');
 };
 if(!vids)return go1(null);
-openModal(sheetHtml('בקשת תשלום — '+c.name,'<div class="center t-sub"><span class="spin" aria-hidden="true"></span>קורא את טבלת התוכן…</div>'));
+withContentInfo('בקשת תשלום',c,go1);
+}
+function withContentInfo(title,c,cb){
+S.modalSeq=(S.modalSeq||0)+1;
+openModal(sheetHtml(title+' — '+c.name,'<div class="center t-sub"><span class="spin" aria-hidden="true"></span>קורא את טבלת התוכן…</div>'));
+var gone=modalGuard(),err=function(m){if(!gone())openModal(sheetHtml(title,linesHtml([m],'e'),'','סגור'));};
 call('getClientContentInfo',[getToken(),c.name],function(r){
-if(!r.ok)return openModal(sheetHtml('בקשת תשלום',linesHtml([r.message],'e'),'','סגור'));
-go1(r.info);
-},function(m){openModal(sheetHtml('בקשת תשלום',linesHtml([m],'e'),'','סגור'));});
+if(gone())return;
+if(!r.ok)return err(r.message);
+cb(r.info);
+},err);
 }
 function lineFields(info,noManual){
 if(!info)return[];
@@ -1080,10 +1092,7 @@ type:'check',value: !info.allowed,disabled: !info.allowed});
 return f;
 }
 function addRequestLine(c,q){
-openModal(sheetHtml('קו לבקשה — '+c.name,'<div class="center t-sub"><span class="spin" aria-hidden="true"></span>קורא את טבלת התוכן…</div>'));
-call('getClientContentInfo',[getToken(),c.name],function(r){
-if(!r.ok)return openModal(sheetHtml('קו לבקשה',linesHtml([r.message],'e'),'','סגור'));
-var info=r.info;
+withContentInfo('קו לבקשה',c,function(info){
 if(!info.allowed)return openModal(sheetHtml('קו לבקשה',linesHtml(['הקו לא ייכתב אוטומטית ('+(info.manualReason||'אין היתר לטבלה הזו')+') — להוסיף ידנית בטבלה.'],'e'),'','סגור'));
 openForm('קו לבקשה מ-'+date(q.date)+' — '+c.name,lineFields(info,true),function(v){
 var params={id:q.id,label:v.label};
@@ -1091,7 +1100,7 @@ if(!info.lastDivider){if(v.labelCol==='')return formErr('לבחור עמודה �
 runAct({title:'קו לבקשה',fn:'actionAddRequestDivider',args:function(cf){return[getToken(),params,cf];}});
 },'<p class="note t-foot">קו חלוקה אחרי הסרטון האחרון בבקשה ("סגרתי חשבון"). הסרטונים נשארים בחוב עד "לקוח שילם" על הבקשה.'+
 (info.lastDivider?' קו אחרון בטבלה: "'+esc(info.lastDivider.label)+'".':'')+'</p>');
-},function(m){openModal(sheetHtml('קו לבקשה',linesHtml([m],'e'),'','סגור'));});
+});
 }
 function requestSheet(c,q){
 var L=q.lines||[],adj=q.adjust||0;
@@ -1184,9 +1193,10 @@ openModal(sheetHtml('ביטול מפתח','<p class="t-body">לבטל את "'+es
 $('b-akback').onclick=apiKeysSheet;
 $('b-revak').onclick=function(){
 var b=$('b-revak');b.disabled=true;b.textContent='מבטל…';
+var gone=modalGuard();
 call('revokeApiKey',[getToken(),k.id],function(r){
 if(!r.ok){b.disabled=false;b.textContent='ביטול המפתח';return toastErr(r.message);}
-toast(r.warning||'המפתח בוטל');apiKeysSheet();
+toast(r.warning||'המפתח בוטל');if(!gone())apiKeysSheet();
 },function(m){b.disabled=false;b.textContent='ביטול המפתח';toastErr(m);});
 };
 }
@@ -1486,10 +1496,8 @@ function sect(title,body,open){
 return'<details class="grp"'+(open?' open':'')+'><summary class="gbody row t-head"><span class="main">'+title+'</span>'+CHEV+'</summary><div class="in">'+(body||emptyRow())+'</div></details>';
 }
 function clientPaidForm(c){
-openModal(sheetHtml('לקוח שילם — '+c.name,'<div class="center t-sub"><span class="spin" aria-hidden="true"></span>קורא את טבלת התוכן…</div>'));
-call('getClientContentInfo',[getToken(),c.name],function(r){
-if(!r.ok)return openModal(sheetHtml('לקוח שילם',linesHtml([r.message],'e'),'','סגור'));
-var info=r.info,o=c.open,R=(c.expected&&c.expected.requests)||[],q0=R[0]||null;
+withContentInfo('לקוח שילם',c,function(info){
+var o=c.open,R=(c.expected&&c.expected.requests)||[],q0=R[0]||null;
 var items=o.retainers.map(function(x){return{id:'r:'+x.key,kind:'r',t:'ריטיינר '+monthName(x.month,true),price:x.amount};})
 .concat(o.projects.map(function(p){return{id:'p:'+p.id,kind:'p',t:'פרויקט: '+p.name+(p.pkg&&p.pkg.paid?' (נשאר)':''),price:p.price};}))
 .concat(o.videos.map(function(v){return{id:'v:'+v.key,kind:'v',type:v.type,t:'#'+v.num+(v.date?' · '+v.date:''),price:v.price};}));
@@ -1611,6 +1619,7 @@ local:function(){return xpInPeriod(f['תאריך'])?xpLocal('items','',Object.as
 }
 function withProjects(cb){
 if(S.projList)return cb();
+var gone=modalGuard(),cb0=cb;cb=function(){if(!gone())cb0();};
 call('getExpensesPage',[getToken(),''],function(r){if(r.ok){S.projList=r.page.projects;S.xpReady=r.page.ready;}cb();},function(){S.projList=[];cb();});
 }
 function projOptions(client){
@@ -2385,7 +2394,8 @@ $('b-refresh').onclick=function(){
 var b=$('b-refresh'),t=b.querySelector('.main');b.disabled=true;t.textContent='קורא טבלאות…';
 call('refreshNow',[getToken()],function(r){
 b.disabled=false;t.textContent='רענון עכשיו';S.home=null;
-openModal(sheetHtml('רענון',linesHtml(r.ok?r.summary:[r.message],r.ok?'o':'e'),'','סגור'));
+if(!inUse())openModal(sheetHtml('רענון',linesHtml(r.ok?r.summary:[r.message],r.ok?'o':'e'),'','סגור'));
+else if(r.ok)toast('רענון: הסתיים');else toastErr('רענון: '+r.message);
 if(S.view==='home')reload();
 },function(m){b.disabled=false;t.textContent='רענון עכשיו';toastErr(m);});
 };
