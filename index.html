@@ -612,22 +612,24 @@ function modalGuard(){
 var seq=S.modalSeq,hid=$('modal').classList.contains('hidden');
 return function(){return S.modalSeq!==seq||$('modal').classList.contains('hidden')!==hid;};
 }
-function readFile(file,cb){
-if(file.size>10*1024*1024)return formErr('הקובץ גדול מ-10MB');
+function readFile(file,cb,onErr){
+onErr=onErr||formErr;
+if(file.size>10*1024*1024)return onErr('הקובץ גדול מ-10MB. לבחור קובץ קטן יותר.');
 var r=new FileReader();
 r.onload=function(){cb({name:file.name,mimeType:file.type||'application/octet-stream',base64:String(r.result).split(',')[1]});};
-r.onerror=function(){formErr('קריאת הקובץ נכשלה');};
+r.onerror=function(){onErr('קריאת הקובץ נכשלה');};
 r.readAsDataURL(file);
 }
 function uploadThen(kind,owner,file,cb){
 if(!file)return cb('');
-$('b-next').disabled=true;$('b-next').textContent='מעלה קובץ…';
-var gone=modalGuard();
+var b=$('b-next'),t=b.textContent,gone=modalGuard();
+var fail=function(m){if(gone())return;b.disabled=false;b.textContent=t;formErr(m);};
+b.disabled=true;b.textContent='מעלה קובץ…';
 readFile(file,function(f){
 if(gone())return;
 call('uploadFile',[getToken(),kind,owner,f],function(r){if(gone())toast('הטופס נסגר באמצע ההעלאה. שום דבר לא נרשם.',{stay:1});else cb(r.url);},
-function(m){if(gone())return;$('b-next').disabled=false;$('b-next').textContent='המשך';formErr(m);});
-});
+fail);
+},fail);
 }
 Array.prototype.forEach.call(document.querySelectorAll('nav button'),function(b){b.onclick=function(){go(b.getAttribute('data-v'));};});
 var FAB={
