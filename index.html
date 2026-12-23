@@ -177,10 +177,10 @@ var CHEV=ic('chevron-left','chev');
 function setMain(html){
 var sc=S.screen||{},back=$('fab-back'),end=$('fab-end'),a=sc.action;
 S.efClose=null;
-closeMenu();
+closeMenu();hist();
 document.body.classList.toggle('wide',!!sc.wide);
 back.classList.toggle('hidden',!sc.back);
-if(sc.back){back.setAttribute('aria-label','חזרה ל'+SCREENS[sc.back].t);back.title=back.getAttribute('aria-label');back.onclick=function(){go(sc.back);};}
+if(sc.back){back.setAttribute('aria-label','חזרה ל'+SCREENS[sc.back].t);back.title=back.getAttribute('aria-label');back.onclick=function(){hUp=true;go(sc.back);};}
 end.classList.toggle('hidden',!a);
 if(a){
 end.innerHTML=a.icon;end.setAttribute('aria-label',a.label);end.title=a.label;end.onclick=function(){a.fn(end);};
@@ -201,12 +201,12 @@ m.style.top=Math.round(r.bottom+4)+'px';
 if(r.left+r.width/2<innerWidth/2){m.style.left=Math.max(8,Math.round(r.left))+'px';m.style.right='';}
 else{m.style.right=Math.max(8,Math.round(innerWidth-r.right))+'px';m.style.left='';}
 m.classList.remove('hidden');btn.setAttribute('aria-expanded','true');
-S.menu={btn:btn,items:items};
+S.menu={btn:btn,items:items};hist();
 m.querySelector('.mi').focus();
 }
 function closeMenu(focusBtn){
 if(!S.menu)return;
-var b=S.menu.btn;S.menu=null;
+var b=S.menu.btn;S.menu=null;hist();
 $('menu').classList.add('hidden');b.setAttribute('aria-expanded','false');
 if(focusBtn)b.focus();
 }
@@ -321,7 +321,7 @@ function repeatSafe(fn){return fn==='uploadFile'||fn==='refreshNow';}
 function isWriteFn(fn){return/^action/.test(fn)|| /^(editorUploadInvoice|uploadFile|refreshNow|verifyLoginCode|createApiKey|revokeApiKey)$/.test(fn);}
 function loginView(note){
 S.navSeq=(S.navSeq||0)+1;S.mySeq=(S.mySeq||0)+1;S.feed=null;
-S.modalAfter=null;
+S.modalAfter=null;HS=Math.random();
 if(S.modalBusy)closeModal();
 $('nav').classList.add('hidden');$('sync').classList.add('hidden');
 S.screen={login:1};
@@ -470,13 +470,13 @@ function openModal(html){
 var a=document.activeElement;
 if($('modal').classList.contains('hidden')&& !S.focusBack&&a&&a!==document.body&& !/^(INPUT|TEXTAREA|SELECT)$/.test(a.nodeName))S.focusBack=a;
 closeMenu();S.modalBusy=false;$('sheet').innerHTML=html;$('modal').classList.remove('hidden');$('sheet').scrollTop=0;
-behind(true);
+behind(true);hist();
 if($('sh-t'))$('sh-t').focus({preventScroll:true});
 }
 function behind(on){['nav','fab-back','fab-end','sync','main'].forEach(function(id){$(id).inert=on;});}
 function closeModal(){
 $('modal').classList.add('hidden');$('sheet').innerHTML='';S.modalBusy=false;S.formBack=null;S.modalSeq=(S.modalSeq||0)+1;
-behind(false);
+behind(false);hist();
 var f=S.focusBack;S.focusBack=null;
 if(f&&document.body.contains(f))try{f.focus({preventScroll:true});}catch(e){ }
 var after=S.modalAfter;S.modalAfter=null;
@@ -675,7 +675,7 @@ if(WIDE_MQ&&WIDE_MQ.addEventListener)WIDE_MQ.addEventListener('change',function(
 function go(view,arg){
 if(view==='ledger')view='partners';
 if(view==='partners'&&S.view!=='partners'&&S.view!=='untagged')S.ptBack=S.view==='settings'?'settings':'home';
-S.view=view;S.arg=arg;
+S.view=view;S.arg=arg;hist();
 var wide=WIDE_MQ&&WIDE_MQ.matches,pb=S.ptBack||'home',pt=wide?'partners':pb;
 var tab={client:'clients',editor:'editors',partners:pt,untagged:pt,income:wide?'income':'home'}[view]||view;
 Array.prototype.forEach.call(document.querySelectorAll('nav button'),function(b){
@@ -694,6 +694,40 @@ if(view!=='partners'&& !(homeFresh()&& /^(home|clients|editors|settings)$/.test(
 ({home:homeView,clients:clientsView,editors:editorsView,alerts:alertsView,settings:settingsView,partners:partnersView,
 client:clientView,editor:editorView,expenses:expensesView,untagged:untaggedView,income:incomeView})[view](arg);
 }
+var HS=Math.random(),hWait=false,hUp=false,hT;
+function hSame(h){return!!h&&h.s===HS&&h.v===S.view&&h.a===S.arg;}
+function hGo(n){history.go(n);hWait=true;}
+function hist(){clearTimeout(hT);hT=setTimeout(histSync);}
+function histSync(){
+if(hWait||(S.screen||{}).login)return;
+var up=hUp;hUp=false;
+try{
+var h=history.state,mine=h&&h.s===HS,st={s:HS,v:S.view,a:S.arg};
+history.scrollRestoration='manual';
+if(!hSame(h)){
+if(up&&mine&&h.p===S.view)return hGo(h.g? -2: -1);
+if(mine)st.p=h.v;
+if(mine&& !h.g)history.pushState(st,'');else history.replaceState(st,'');
+h=st;
+}
+if(inUse()&& !h.g)history.pushState(Object.assign({},h,{g:1}),'');
+else if(!inUse()&&h.g)hGo(-1);
+}catch(e){ }
+}
+window.addEventListener('popstate',function(e){
+var h=e.state,w=hWait;hWait=false;
+if(w|| !h)return hist();
+if(inUse()){
+if(S.efClose)S.efClose();else if(S.menu)closeMenu(true);
+else if(S.modalBusy){ }
+else if($('b-back'))$('b-back').click();
+else if(($('b-next')||{}).dirty)toast('יש כאן דברים שלא נשמרו. לסגירה: ביטול');
+else closeModal();
+if(inUse()&&hSame(h))hGo(1);else hist();
+}else if(h.s!==HS||(hSame(h)&& !h.g))history.back();
+else if(hSame(h))hist();
+else{S.view=h.p;go(h.v,h.a);}
+});
 var pillPlaced=false;
 function movePill(){
 var nav=$('nav'),p=$('tab-pill'),on=nav.querySelector('button.on:not(.sb-prof)');
@@ -1500,7 +1534,7 @@ if(r.type==='pay')return row((r.date?date(r.date):'בלי תאריך')+(r.method
 sub([r.unknown?'<span class="warn">⚠︎ לא ידוע מה כוסה</span>':esc(r.covered)+(r.partial?' <span class="warn">⚠︎ חלקי</span>':''),adjust(r)])+
 (profit?sub(['שולם <span class="num">'+money(r.paid)+'</span>','עלות עורך <span class="num">'+money(r.cost)+'</span>'+(r.costMissing?' <span class="warn">⚠︎ '+nOf(r.costMissing,'פריט','פריטים')+' בלי עלות</span>':'')]):'')+
 '<span class="t-foot sec blk ltr">'+esc(r.id)+'</span>',r.amount);
-if(r.type==='expense')return row('הוצאה · '+esc(r.category||'בלי קטגוריה'),sub([r.date?date(r.date):'',esc(r.notes)]),r.amount);
+if(r.type==='expense')return row('הוצאה · '+esc(r.category||'בלי קטגוריה'),sub([r.date?date(r.date):'',esc(r.notes),r.covered?'<span class="num">'+money(r.covered)+'</span> כבר בעלות הפרויקט':'']),r.amount);
 if(r.type==='editor')return row((r.bonus?'בונוס בתשלום ל':'הפרש בתשלום ל')+esc(r.editor),sub([r.date?date(r.date):'','<span class="ltr">'+esc(r.id)+'</span>']),r.amount);
 if(r.type==='request')return row('בקשת תשלום'+(r.date?' מ-'+date(r.date):''),sub([esc(r.items),adjust(r),r.full!==null&&r.full!==r.amount?'מתוך <span class="num">'+money(r.full)+'</span>':'']),r.amount);
 if(r.type==='notRequested'){
@@ -2087,7 +2121,7 @@ var popOpen=function(on){
 var pop=$('ef-pop'),btn=$('ef-btn');
 if(!pop)return;
 pop.classList.toggle('hidden',!on);$('ef-scrim').classList.toggle('hidden',!on);btn.setAttribute('aria-expanded',on?'true':'false');
-S.efClose=on?function(){popOpen(false);return true;}:null;
+S.efClose=on?function(){popOpen(false);return true;}:null;hist();
 if(on)(pop.querySelector('[data-ef].on')||pop.querySelector('button')).focus();else btn.focus();
 };
 var draw=function(){
@@ -2317,7 +2351,8 @@ var box='<span class="ckc" aria-hidden="true">'+ICON_CHECK+'</span>';
 var row=function(x){
 var body='<span class="main"><span class="t-body blk">'+esc(x.label)+'</span>'+(x.sub?'<span class="t-foot sec blk">'+esc(x.sub)+'</span>':'')+
 (x.note?'<span class="t-foot warn blk">⚠︎ '+esc(x.note)+'</span>':'')+'</span>';
-return x.can?'<button type="button" class="row pk" role="checkbox" aria-checked="false" data-uk="'+esc(x.key)+'">'+box+body+'</button>':'<div class="row">'+body+'</div>';
+return x.can?'<button type="button" class="row pk" role="checkbox" aria-checked="false" data-uk="'+esc(x.key)+'">'+box+body+'</button>'
+:x.fix?'<button type="button" class="row" data-fx="'+esc(x.key)+'">'+body+'<span class="t-sub nw lnk">תיקון</span>'+CHEV+'</button>':'<div class="row">'+body+'</div>';
 };
 var body=function(){
 var op=isOpeningPay(p.id);
@@ -2349,7 +2384,8 @@ if($('um-all'))$('um-all').setAttribute('aria-checked',all());
 $('um-n').innerHTML=sum();$('b-next').disabled= !n();
 };
 $('um-list').onclick=function(ev){
-var b=ev.target.closest('[data-uk], #um-all');if(!b)return;
+var b=ev.target.closest('[data-uk], [data-fx], #um-all');if(!b)return;
+var fk=b.getAttribute('data-fx');if(fk)return fixSheet(e,items.filter(function(x){return x.key===fk;})[0]);
 if(b.id==='um-all'){var on=all()!=='true';ok.forEach(function(x){sel[x.key]=on;});}
 else{var k=b.getAttribute('data-uk');sel[k]= !sel[k];}
 paint();
@@ -2357,6 +2393,16 @@ paint();
 paint();
 }
 });
+}
+function fixSheet(e,x){
+var cl=x.key.split('#')[0],open=e.open.videos.filter(function(v){return v.client===cl;});
+openForm('תיקון סימון · '+x.label,[{k:'to',label:'על איזה סרטון שילמת ל'+e.name+'?',type:'select',blank:true,value:'',
+options:open.map(function(v){return{v:v.key,t:v.key.replace('#',' #')+(v.cost===null?'':' · '+money(v.cost))};}).concat(
+x.fix.map(function(k){return{v:k,t:k.replace('#',' #')+' · להחליף ביניהם'};}),[{v:'-',t:'אף אחד. רק להוריד את הסימון'}])}],function(v){
+if(!v.to)return formErr('לבחור סרטון');
+var q={editor:e.name,key:x.key,to:v.to==='-'?'':v.to};
+runAct({title:'תיקון סימון · '+e.name,fn:'actionFixEditorPaid',args:function(cf){return[getToken(),q,cf];}});
+},'<p class="note t-foot">'+esc(x.note)+'. הסימון "שולם" יעבור לסרטון שתבחר. הסכום ששולם לא משתנה.</p>');
 }
 var KEPT_TXT='<bdi class="sec nw">שכר שנשאר אצל השותף — אין קבלה</bdi>';
 function morningTag(p){return p.morning?'<bdi class="ok nw">✓ הועלה ל-Morning</bdi>':'<bdi class="warn nw">⚠︎ לא הועלה ל-Morning</bdi>';}
@@ -2849,7 +2895,7 @@ sect('היסטוריית תשלומים',p.payments.map(function(x){
 if(isOpeningPay(x.id))return'<div class="row"><div class="main"><div class="t-body">'+OPENING_TXT+' · '+nOf(x.count,'פריט','פריטים')+'</div></div></div>';
 return'<div class="row"><div class="main"><div class="t-body">'+date(x.date)+' · '+nOf(x.count,'פריט','פריטים')+'</div><div class="t-foot">'+
 (x.kept?KEPT_TXT:x.hasInvoice?'<span class="ok">חשבונית ✓</span>':'<span class="warn">⚠︎ אין חשבונית</span>')+'</div>'+
-(x.hasInvoice||x.kept?'':'<button class="btn-plain t-sub inl ia" onclick="myInvoice('+esc(JSON.stringify(x.id))+')">'+ic('doc')+'העלאת חשבונית</button>')+
+((x.hasInvoice&& !x.canReplace)||x.kept?'':'<button class="btn-plain t-sub inl ia" onclick="myInvoice('+esc(JSON.stringify(x.id))+(x.hasInvoice?', 1':'')+')">'+ic('doc')+(x.hasInvoice?'החלפת':'העלאת')+' חשבונית</button>')+
 '<button class="btn-plain t-sub inl ia" data-rc="'+esc(x.id)+'">'+ic('receipt')+'אסמכתא</button></div>'+paidVal(x.amount,x.bonus)+'</div>';
 }).join(''),true)+
 grp('תצוגה',themeRow())+
@@ -2858,14 +2904,14 @@ logoutGroup()
 Array.prototype.forEach.call(document.querySelectorAll('[data-rc]'),function(b){b.onclick=function(){receiptOpen(b.getAttribute('data-rc'));};});
 markPaint();
 }
-function myInvoice(paymentId){
-var fields=[{k:'file',label:'קובץ חשבונית (PDF / תמונה)',type:'file'}];
-openForm('העלאת חשבונית',fields,function(v,files){
+function myInvoice(paymentId,rep){
+var fields=[{k:'file',label:'קובץ חשבונית (PDF / תמונה)',type:'file'}],title=(rep?'החלפת':'העלאת')+' חשבונית';
+openForm(title,fields,function(v,files){
 if(!files.file)return formErr('לבחור קובץ');
 var gone=modalGuard();
 readFile(files.file,function(f){
 if(gone())return;
-runAct({title:'העלאת חשבונית',fn:'editorUploadInvoice',args:function(cf){return[getToken(),paymentId,cf?f:{name:f.name,mimeType:f.mimeType},cf];},after:myPage});
+runAct({title:title,fn:'editorUploadInvoice',args:function(cf){return[getToken(),paymentId,cf?f:{name:f.name,mimeType:f.mimeType},cf];},after:myPage});
 },function(m){if(!gone())formErr(m);});
 });
 }
