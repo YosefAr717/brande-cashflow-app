@@ -2205,23 +2205,30 @@ function disc(b){var on=b.getAttribute('aria-expanded')!=='true';b.setAttribute(
 function bonusRow(b,del){
 var what='בונוס '+money(b.amount)+' · '+b.reason;
 return'<div class="row"><span class="main"><span class="t-body blk">בונוס <span class="num">'+money(b.amount)+'</span> · <bdi>'+esc(b.reason)+'</bdi></span>'+
-(b.date?'<span class="t-foot sec blk">'+date(b.date)+'</span>':'')+'</span>'+
+bonusSub(b)+'</span>'+
 (del?'<button type="button" class="btn-plain t-sub danger" data-eb="'+esc(b.id)+'" aria-label="'+esc('מחיקת '+what)+'">מחיקה</button>':'')+'</div>';
+}
+function bonusSub(b){
+var p=[b.date?date(b.date):'',b.client?'<bdi>'+esc(b.client)+'</bdi>':''].filter(Boolean);
+return p.length?'<span class="t-foot sec blk">'+p.join(' · ')+'</span>':'';
 }
 function bonusGrp(e,bon,sum){
 if(!bon.length&&e.bonusReady===false)return'';
 return grp('בונוסים מראש'+(bon.length?' · <span class="num">'+money(sum)+'</span>':''),
 bon.map(function(b){return bonusRow(b,true);}).join('')+
 (e.bonusReady===false?'':'<button type="button" class="row" id="b-bonus"><span class="main t-body ia">'+ic('plus')+'הוספת בונוס</span>'+CHEV+'</button>'),
-'נכנס ל"מגיע עכשיו" עד ש"שילמתי לעורך" משלם אותו. הוצאה כללית — לא של לקוח. העורך רואה את הסכום ואת הסיבה.');
+'נכנס ל"מגיע עכשיו" עד ש"שילמתי לעורך" משלם אותו. '+(e.bonusClientReady?'עם לקוח: יורד מהרווח שלו. בלי: הוצאה כללית.':'הוצאה כללית — לא של לקוח.')+' העורך רואה את הסכום ואת הסיבה.');
 }
 function bonusForm(e){
 var rid=reqId();
-openForm('בונוס ל'+e.name,[{k:'amount',label:'סכום (₪)',type:'number',value:'',placeholder:'200'},{k:'reason',label:'סיבה (העורך רואה אותה)',type:'text',value:''}],function(v){
+openForm('בונוס ל'+e.name,[{k:'amount',label:'סכום (₪)',type:'number',value:'',placeholder:'200'},{k:'reason',label:'סיבה (העורך רואה אותה)',type:'text',value:''}]
+.concat(e.bonusClientReady?[{k:'client',label:'לקוח (ריק = הוצאה כללית)',type:'select',blank:true,options:S.lists.clients,value:''}]:[]),function(v){
 var a=Number(String(v.amount).replace(/,/g,'').trim());
 if(!(a>0))return formErr('סכום לא תקין (יותר מ-0)');
 if(!String(v.reason||'').trim())return formErr('חסרה סיבה');
-runAct({title:'בונוס לעורך',fn:'actionAddEditorBonus',args:function(cf){return[getToken(),{editor:e.name,amount:a,reason:String(v.reason).trim()},cf,rid];}});
+var p={editor:e.name,amount:a,reason:String(v.reason).trim()};
+if(v.client)p.client=v.client;
+runAct({title:'בונוס לעורך',fn:'actionAddEditorBonus',args:function(cf){return[getToken(),p,cf,rid];}});
 });
 }
 function paySheet(e,items){
@@ -2286,12 +2293,12 @@ return i.amount===null?'<div class="row">'+body+wg(1,'בלי עלות')+'<span c
 }).join('')+'</div>'+
 (pend.length?'<div id="pb-list">'+grp('בונוסים מראש',pend.map(function(b){
 return'<button class="row pk" type="button" role="checkbox" aria-checked="true" data-pb="'+esc(b.id)+'"><span class="ckc" aria-hidden="true">'+ICON_CHECK+'</span>'+
-'<span class="main"><span class="t-body blk">בונוס · <bdi>'+esc(b.reason)+'</bdi></span>'+(b.date?'<span class="t-foot sec blk">'+date(b.date)+'</span>':'')+'</span><span class="t-body num">'+money(b.amount)+'</span></button>';
+'<span class="main"><span class="t-body blk">בונוס · <bdi>'+esc(b.reason)+'</bdi></span>'+bonusSub(b)+'</span><span class="t-body num">'+money(b.amount)+'</span></button>';
 }).join(''),'מסומן = משולם עכשיו (יסומן "שולם"). לא מסומן = נשאר פתוח.')+'</div>':'')+
 grp('בונוס','<div class="row"><span class="main t-body">סה״כ הפריטים שנבחרו</span><span class="t-body num" id="bn-base">'+money(sum().s)+'</span></div>'+
 '<div class="chips" id="bn-chips">'+chipsHtml()+'</div>'+
 '<div class="fld"><label for="bn-in">בונוס (₪)</label><input id="bn-in" type="text" inputmode="numeric" class="ltr" placeholder="0" value="'+esc(bonusTxt)+'"></div>',
-'הבונוס נרשם גם כהוצאה כללית (בונוס עורכים) ומוריד את רווח החודש.');
+'הבונוס נרשם גם כהוצאה כללית (בונוס עורכים) ומוריד את רווח החודש.'+(pend.some(function(b){return b.client;})?' בונוס מראש עם לקוח: ההוצאה על הלקוח.':''));
 };
 var fields=[
 {k:'date',label:'תאריך',type:'date',value:today()},
